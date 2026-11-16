@@ -56,11 +56,13 @@ jobs:
           chmod 755 offline-bundle/engine/strata
           chmod 755 offline-bundle/engine/strata-vision
           cp config/strata-single-2080ti-22g.example.json offline-bundle/config/strata-single-2080ti-22g.json
+          cp config/strata-single-2080ti-22g-dsh.example.json offline-bundle/config/strata-single-2080ti-22g-dsh.json
           cp config/strata-single-2080ti-22g-vision.example.json offline-bundle/config/strata-single-2080ti-22g-vision.json
           cp config/strata-single-2080ti-22g-experimental.example.json offline-bundle/config/strata-single-2080ti-22g-experimental.json
           cp config/strata-single-2080ti-22g-fetch-experimental.example.json offline-bundle/config/strata-single-2080ti-22g-fetch-experimental.json
           cp config/strata-dual-2080ti-t10-16g.example.json offline-bundle/config/strata-dual-2080ti-t10-16g.json
           cp config/strata-dual-2080ti-22g-fast.example.json offline-bundle/config/strata-dual-2080ti-22g-fast.json
+          cp config/strata-dual-2080ti-22g-dsh.example.json offline-bundle/config/strata-dual-2080ti-22g-dsh.json
           cp config/strata-dual-2080ti-22g-experimental.example.json offline-bundle/config/strata-dual-2080ti-22g-experimental.json
           cp data/expert-profile.bin offline-bundle/data/expert-profile.bin
           cp -a serve offline-bundle/serve
@@ -122,10 +124,12 @@ jobs:
           This bundle includes Python dependencies, CUDA 13 runtime libraries and strata-vision.
           Other configs can be selected by setting STRATA_CONFIG before running:
           STRATA_CONFIG=config/strata-single-2080ti-22g-vision.json ./run-strata.sh
+          STRATA_CONFIG=config/strata-single-2080ti-22g-dsh.json ./run-strata.sh
           STRATA_CONFIG=config/strata-single-2080ti-22g-experimental.json ./run-strata.sh
           STRATA_CONFIG=config/strata-single-2080ti-22g-fetch-experimental.json ./run-strata.sh
           STRATA_CONFIG=config/strata-dual-2080ti-t10-16g.json ./run-strata.sh
           STRATA_CONFIG=config/strata-dual-2080ti-22g-fast.json ./run-strata.sh
+          STRATA_CONFIG=config/strata-dual-2080ti-22g-dsh.json ./run-strata.sh
           STRATA_CONFIG=config/strata-dual-2080ti-22g-experimental.json ./run-strata.sh
 
           The GDN experimental configs enable the unmerged Turing path STRATA_GDN_TC=2.
@@ -139,6 +143,10 @@ jobs:
           and omits --adapt-async as required by that feature. Fetch has no layer-split or
           pipeline support. Neither experiment has been measured on an RTX 2080 Ti; compare
           with the matching stable config and check output quality.
+          The *-dsh configs additionally enable tool_call_recovery,
+          undeclared_tool_calls=call and reasoning_close_retry for DSH testing.
+          Use them only with a client that rejects unknown tool names; change
+          undeclared_tool_calls to text if the client executes unknown names.
           EOF
           tar -C offline-bundle -czf strata-sm75-ubuntu-cuda13-offline.tar.gz .
 
