@@ -44,10 +44,9 @@ jobs:
             -DSTRATA_PORTABLE=ON \
             -DCMAKE_CUDA_ARCHITECTURES=75 \
             -DCMAKE_BUILD_TYPE=Release
-          # Limit CUDA vision compilation fan-out on shared runners.  The
-          # unrestricted Ninja parallelism can leave nvcc wedged indefinitely
-          # even though the same source builds normally.
-          cmake --build build-vision --target strata-vision --parallel 2
+          # Keep CUDA vision compilation serial on shared runners.  Parallel
+          # nvcc jobs have intermittently wedged this target indefinitely.
+          cmake --build build-vision --target strata-vision --parallel 1
 
       - name: Assemble offline Ubuntu bundle
         run: |
