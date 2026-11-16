@@ -38,7 +38,6 @@ jobs:
       - name: Configure and build CUDA vision encoder
         run: |
           cmake -S tools/vision -B build-vision -G Ninja \
-            -DLLAMA_DIR="$GITHUB_WORKSPACE/build-sm75/_deps/strata_llamacpp-src" \
             -DSTRATA_VISION_CUDA=ON \
             -DSTRATA_VISION_NCCL=OFF \
             -DGGML_CUDA_NCCL=OFF \
