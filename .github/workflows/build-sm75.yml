@@ -147,7 +147,14 @@ jobs:
           Use them only with a client that rejects unknown tool names; change
           undeclared_tool_calls to text if the client executes unknown names.
           EOF
-          tar -C offline-bundle -czf strata-sm75-ubuntu-cuda13-offline.tar.gz .
+          # Create and validate the compressed archive in two steps.  Some
+          # runner/container combinations have produced a bad gzip trailer
+          # when GNU tar writes a large archive directly with -z; keeping the
+          # uncompressed tar intermediate makes the final artifact verifiable.
+          tar -C offline-bundle -cf strata-sm75-ubuntu-cuda13-offline.tar .
+          gzip -n -c strata-sm75-ubuntu-cuda13-offline.tar > strata-sm75-ubuntu-cuda13-offline.tar.gz
+          gzip -t strata-sm75-ubuntu-cuda13-offline.tar.gz
+          rm -f strata-sm75-ubuntu-cuda13-offline.tar
 
       - name: Upload sm_75 engine
         uses: actions/upload-artifact@v4
