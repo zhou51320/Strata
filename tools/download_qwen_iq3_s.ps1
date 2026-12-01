@@ -31,11 +31,11 @@ $Revision = 'ed59f92082b1e93c0e96d60a8b11aab089b52f09'
 $Repo = 'ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF'
 $Base = "$($Mirror.TrimEnd('/'))/$Repo/resolve/$Revision/"
 $Files = @(
-    @{ Name='Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf'; Size=54817524224; Sha='4c1eb2ceb4915e1192f4f386021897bde56a97f40a0bb78bb86465e0f7d2aca3'; Path='models\IQ3_S' },
-    @{ Name='Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00002-of-00002.gguf'; Size=28800138432; Sha='316b46f3a2dbd68c900f43136ab9449f9dcc3725dfd8c794847c204bc161e113'; Path='models\IQ3_S' }
+    @{ Name='Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf'; Remote='IQ3_S/Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf'; Size=54817524224; Sha='4c1eb2ceb4915e1192f4f386021897bde56a97f40a0bb78bb86465e0f7d2aca3'; Path='models\IQ3_S' },
+    @{ Name='Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00002-of-00002.gguf'; Remote='IQ3_S/Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00002-of-00002.gguf'; Size=28800138432; Sha='316b46f3a2dbd68c900f43136ab9449f9dcc3725dfd8c794847c204bc161e113'; Path='models\IQ3_S' }
 )
 if (-not $NoVision) {
-    $Files += @{ Name='mmproj-Qwen3.8-Flash-Next-BF16.gguf'; Size=907543008; Sha='b1a82259702816a5330d7bd7607cd9676b11780e79ff7348c21103ff3ce49bd0'; Path='models\IQ3_S' }
+    $Files += @{ Name='mmproj-Qwen3.8-Flash-Next-BF16.gguf'; Remote='mmproj-Qwen3.8-Flash-Next-BF16.gguf'; Size=907543008; Sha='b1a82259702816a5330d7bd7607cd9676b11780e79ff7348c21103ff3ce49bd0'; Path='models\IQ3_S' }
 }
 
 function Hash-File([string]$Path) { (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash.ToLowerInvariant() }
@@ -64,7 +64,7 @@ function Fetch([string]$Url, [string]$Out, [Int64]$Size, [string]$Sha) {
 }
 
 New-Item -ItemType Directory -Force -Path $Root | Out-Null
-foreach ($f in $Files) { Fetch ($Base + $f.Name) (Join-Path $Root ($f.Path + '\' + $f.Name)) $f.Size $f.Sha }
+foreach ($f in $Files) { Fetch ($Base + $f.Remote) (Join-Path $Root ($f.Path + '\' + $f.Name)) $f.Size $f.Sha }
 
 # Fetch the official source tools only when a generated runtime is requested.  This keeps
 # the normal model download independent of Git/Python and avoids leaving a source tree.
