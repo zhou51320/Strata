@@ -28,7 +28,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'
+$ProgressPreference = 'Continue'
 try { Add-Type -AssemblyName System.Net.Http -ErrorAction Stop } catch { }
 $Revision = 'ed59f92082b1e93c0e96d60a8b11aab089b52f09'
 $Repo = 'ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF'
@@ -64,7 +64,7 @@ function Fetch([string]$Url, [string]$Out, [Int64]$Size, [string]$Sha) {
             $request.Headers.UserAgent.ParseAdd('Strata-IQ3S-Downloader/1.1')
             if ($start -gt 0) { $request.Headers.Range = [System.Net.Http.Headers.RangeHeaderValue]::new($start, $null) }
             $response = $client.SendAsync($request, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
-            $response.EnsureSuccessStatusCode()
+            $null = $response.EnsureSuccessStatusCode()
             $stream = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
             $mode = if ($start -gt 0 -and $response.StatusCode -eq [System.Net.HttpStatusCode]::PartialContent) { [IO.FileMode]::Append } else { [IO.FileMode]::Create }
             if ($mode -eq [IO.FileMode]::Create) { $start = 0 }
