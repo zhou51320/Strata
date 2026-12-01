@@ -12,11 +12,13 @@
     Examples:
       powershell -ExecutionPolicy Bypass -File .\download_qwen_iq3_s.ps1
       .\download_qwen_iq3_s.ps1 -Root D:\Strata-data -NoVision -NoDFlash2
-      .\download_qwen_iq3_s.ps1 -Root D:\Strata-data -Mirror https://hf-mirror.com
+      .\download_qwen_iq3_s.ps1 -Root D:\Strata-data -Source HuggingFace -Mirror https://hf-mirror.com
 #>
 [CmdletBinding()]
 param(
     [string]$Root = (Join-Path (Get-Location) 'Strata-data'),
+    [ValidateSet('ModelScope','HuggingFace')]
+    [string]$Source = 'ModelScope',
     [string]$Mirror = 'https://huggingface.co',
     [switch]$NoVision,
     [switch]$NoMtp,
@@ -29,7 +31,11 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $Revision = 'ed59f92082b1e93c0e96d60a8b11aab089b52f09'
 $Repo = 'ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF'
-$Base = "$($Mirror.TrimEnd('/'))/$Repo/resolve/$Revision/"
+if ($Source -eq 'ModelScope') {
+    $Base = "https://www.modelscope.cn/models/$Repo/resolve/master/"
+} else {
+    $Base = "$($Mirror.TrimEnd('/'))/$Repo/resolve/$Revision/"
+}
 $Files = @(
     @{ Name='Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf'; Remote='IQ3_S/Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf'; Size=54817524224; Sha='4c1eb2ceb4915e1192f4f386021897bde56a97f40a0bb78bb86465e0f7d2aca3'; Path='models\IQ3_S' },
     @{ Name='Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00002-of-00002.gguf'; Remote='IQ3_S/Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00002-of-00002.gguf'; Size=28800138432; Sha='316b46f3a2dbd68c900f43136ab9449f9dcc3725dfd8c794847c204bc161e113'; Path='models\IQ3_S' }
@@ -82,6 +88,7 @@ function Invoke-OfficialTool([string]$Mode) {
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ('strata-tools-' + [guid]::NewGuid())
     New-Item -ItemType Directory -Force -Path $tmp | Out-Null
     try {
+        if ($Source -eq 'ModelScope' -and $Mode -eq 'mtp') { $env:STRATA_SOURCE = 'modelscope' }
         $zip = Join-Path $tmp 'strata.zip'
         Invoke-WebRequest -Uri 'https://github.com/Niko1221/Strata/archive/refs/tags/v0.2.23.zip' -OutFile $zip -UseBasicParsing
         Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
@@ -113,11 +120,12 @@ function Invoke-OfficialTool([string]$Mode) {
             & $py -3 (Join-Path $src.FullName 'tools\strata_tokenizer.py') --gguf $gguf --out (Join-Path $pack 'tokenizer')
         }
         if ($LASTEXITCODE -ne 0) { throw "$Mode preparation failed (exit $LASTEXITCODE)" }
-    } finally { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
+    } finally { if ($Source -eq 'ModelScope' -and $Mode -eq 'mtp') { Remove-Item Env:STRATA_SOURCE -ErrorAction SilentlyContinue }; Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
 }
 if (-not $NoMtp) { Invoke-OfficialTool 'mtp' }
 if (-not $NoDFlash2) { Invoke-OfficialTool 'dflash2' }
 Write-Host "`n完成。数据目录：$Root"
+Write-Host "来源：$Source"
 Write-Host "模型：$Root\models\IQ3_S"
 Write-Host "Pack：$Root\packs\iq3_s"
 Write-Host "MTP：$Root\mtp\rt"
