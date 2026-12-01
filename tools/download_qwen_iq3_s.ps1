@@ -57,9 +57,29 @@ function Fetch([string]$Url, [string]$Out, [Int64]$Size, [string]$Sha) {
     for ($try=1; $try -le 5; $try++) {
         try {
             $start = if (Test-Path -LiteralPath $part) { (Get-Item -LiteralPath $part).Length } else { 0 }
-            $headers = @{ 'User-Agent'='Strata-IQ3S-Downloader/1.0' }
-            if ($start -gt 0) { $headers['Range'] = "bytes=$start-" }
-            Invoke-WebRequest -Uri $Url -OutFile $part -Headers $headers -UseBasicParsing
+            $client = [System.Net.Http.HttpClient]::new()
+            $client.Timeout = [TimeSpan]::FromHours(12)
+            $request = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::Get, $Url)
+            $request.Headers.UserAgent.ParseAdd('Strata-IQ3S-Downloader/1.1')
+            if ($start -gt 0) { $request.Headers.Range = [System.Net.Http.Headers.RangeHeaderValue]::new($start, $null) }
+            $response = $client.SendAsync($request, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+            $response.EnsureSuccessStatusCode()
+            $stream = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+            $mode = if ($start -gt 0 -and $response.StatusCode -eq [System.Net.HttpStatusCode]::PartialContent) { [IO.FileMode]::Append } else { [IO.FileMode]::Create }
+            if ($mode -eq [IO.FileMode]::Create) { $start = 0 }
+            $file = [IO.File]::Open($part, $mode, [IO.FileAccess]::Write, [IO.FileShare]::None)
+            $buffer = New-Object byte[] (4MB); $done = $start; $clock = [Diagnostics.Stopwatch]::StartNew(); $last = 0L
+            try {
+                while (($n = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+                    $file.Write($buffer, 0, $n); $done += $n
+                    if ($clock.ElapsedMilliseconds -gt 500 -or $done -eq $Size) {
+                        $speed = if ($clock.Elapsed.TotalSeconds -gt 0) { $done / $clock.Elapsed.TotalSeconds / 1MB } else { 0 }
+                        $pct = [Math]::Min(100, [Math]::Floor($done * 100 / $Size))
+                        Write-Progress -Activity "下载 $([IO.Path]::GetFileName($Out))" -Status ("{0:N2}/{1:N2} GiB  {2:N1}%  {3:N1} MiB/s" -f ($done/1GB), ($Size/1GB), $pct, $speed) -PercentComplete $pct
+                        $last = $done
+                    }
+                }
+            } finally { $file.Dispose(); $stream.Dispose(); $response.Dispose(); $request.Dispose(); $client.Dispose(); Write-Progress -Activity "下载 $([IO.Path]::GetFileName($Out))" -Completed }
             $got = Get-Item -LiteralPath $part
             if ($got.Length -ne $Size) { throw "size $($got.Length), expected $Size" }
             if ((Hash-File $part) -ne $Sha) { throw 'SHA256 mismatch' }
