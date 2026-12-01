@@ -29,6 +29,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+try { Add-Type -AssemblyName System.Net.Http -ErrorAction Stop } catch { }
 $Revision = 'ed59f92082b1e93c0e96d60a8b11aab089b52f09'
 $Repo = 'ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF'
 if ($Source -eq 'ModelScope') {
