@@ -77,11 +77,11 @@ function Fetch([string]$Url, [string]$Out, [Int64]$Size, [string]$Sha) {
                     if ($clock.ElapsedMilliseconds -gt 500 -or $done -eq $Size) {
                         $speed = if ($clock.Elapsed.TotalSeconds -gt 0) { $done / $clock.Elapsed.TotalSeconds / 1MB } else { 0 }
                         $pct = [Math]::Min(100, [Math]::Floor($done * 100 / $Size))
-                        Write-Progress -Activity "下载 $([IO.Path]::GetFileName($Out))" -Status ("{0:N2}/{1:N2} GiB  {2:N1}%  {3:N1} MiB/s" -f ($done/1GB), ($Size/1GB), $pct, $speed) -PercentComplete $pct
+                        Write-Progress -Activity "Download $([IO.Path]::GetFileName($Out))" -Status ("{0:N2}/{1:N2} GiB  {2:N1}%  {3:N1} MiB/s" -f ($done/1GB), ($Size/1GB), $pct, $speed) -PercentComplete $pct
                         $last = $done
                     }
                 }
-            } finally { $file.Dispose(); $stream.Dispose(); $response.Dispose(); $request.Dispose(); $client.Dispose(); Write-Progress -Activity "下载 $([IO.Path]::GetFileName($Out))" -Completed }
+            } finally { $file.Dispose(); $stream.Dispose(); $response.Dispose(); $request.Dispose(); $client.Dispose(); Write-Progress -Activity "Download $([IO.Path]::GetFileName($Out))" -Completed }
             $got = Get-Item -LiteralPath $part
             if ($got.Length -ne $Size) { throw "size $($got.Length), expected $Size" }
             if ((Hash-File $part) -ne $Sha) { throw 'SHA256 mismatch' }
@@ -106,7 +106,7 @@ function Invoke-OfficialTool([string]$Mode) {
     $py = $Python
     if (-not $py) { $py = (Get-Command py -ErrorAction SilentlyContinue).Source }
     if (-not $py) { $py = (Get-Command python -ErrorAction SilentlyContinue).Source }
-    if (-not $py) { throw "Python 3.10+ is required for $Mode. Install python.org\'s Windows build, then run this script again." }
+    if (-not $py) { throw "Python 3.10+ is required for $Mode. Install the Windows build from python.org, then run this script again." }
     & $py -3 -c "import numpy" 2>$null
     if ($LASTEXITCODE -ne 0) {
         Write-Host 'numpy is missing; installing it for the current user...'
@@ -124,7 +124,7 @@ function Invoke-OfficialTool([string]$Mode) {
             try { Invoke-WebRequest -Uri $toolZipUrl -OutFile $zip -UseBasicParsing; $toolZipOk = $true; break }
             catch { Write-Warning "official tools download attempt $toolTry failed: $($_.Exception.Message)"; if ($toolTry -lt 5) { Start-Sleep -Seconds ([Math]::Min(30, 2*$toolTry)) } }
         }
-        if (-not $toolZipOk) { throw '无法下载官方工具源码包。模型文件已完成；可稍后重试，或先使用 -NoMtp -NoDFlash2。' }
+        if (-not $toolZipOk) { throw 'Could not download the official tools archive. The model files are complete; retry later, or use -NoMtp -NoDFlash2.' }
         Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
         $src = Get-ChildItem -Directory $tmp | Where-Object Name -like 'Strata-*' | Select-Object -First 1
         if ($Mode -eq 'mtp') {
@@ -158,9 +158,9 @@ function Invoke-OfficialTool([string]$Mode) {
 }
 if (-not $NoMtp) { Invoke-OfficialTool 'mtp' }
 if (-not $NoDFlash2) { Invoke-OfficialTool 'dflash2' }
-Write-Host "`n完成。数据目录：$Root"
-Write-Host "来源：$Source"
-Write-Host "模型：$Root\models\IQ3_S"
-Write-Host "Pack：$Root\packs\iq3_s"
-Write-Host "MTP：$Root\mtp\rt"
-Write-Host "DFlash2：$Root\dflash2\qwen3.8-flash-next-dflash2.q4_0.pack"
+Write-Host "`nDone. Data directory: $Root"
+Write-Host "Source: $Source"
+Write-Host "Model: $Root\models\IQ3_S"
+Write-Host "Pack: $Root\packs\iq3_s"
+Write-Host "MTP: $Root\mtp\rt"
+Write-Host "DFlash2: $Root\dflash2\qwen3.8-flash-next-dflash2.q4_0.pack"
