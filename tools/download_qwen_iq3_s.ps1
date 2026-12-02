@@ -30,6 +30,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'Continue'
 try { Add-Type -AssemblyName System.Net.Http -ErrorAction Stop } catch { }
+if ($PSVersionTable.PSVersion.Major -lt 7) { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 }
 $Revision = 'ed59f92082b1e93c0e96d60a8b11aab089b52f09'
 $Repo = 'ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF'
 if ($Source -eq 'ModelScope') {
@@ -96,6 +97,12 @@ foreach ($f in $Files) { Fetch ($Base + $f.Remote) (Join-Path $Root ($f.Path + '
 # Fetch the official source tools only when a generated runtime is requested.  This keeps
 # the normal model download independent of Git/Python and avoids leaving a source tree.
 function Invoke-OfficialTool([string]$Mode) {
+    if ($Mode -eq 'mtp' -and (Test-Path -LiteralPath (Join-Path $Root 'mtp\rt\experts.bin'))) {
+        Write-Host 'OK  MTP runtime already exists'; return
+    }
+    if ($Mode -eq 'dflash2' -and (Test-Path -LiteralPath (Join-Path $Root 'dflash2\qwen3.8-flash-next-dflash2.q4_0.pack'))) {
+        Write-Host 'OK  DFlash2 pack already exists'; return
+    }
     $py = $Python
     if (-not $py) { $py = (Get-Command py -ErrorAction SilentlyContinue).Source }
     if (-not $py) { $py = (Get-Command python -ErrorAction SilentlyContinue).Source }
@@ -111,7 +118,13 @@ function Invoke-OfficialTool([string]$Mode) {
     try {
         if ($Source -eq 'ModelScope' -and $Mode -eq 'mtp') { $env:STRATA_SOURCE = 'modelscope' }
         $zip = Join-Path $tmp 'strata.zip'
-        Invoke-WebRequest -Uri 'https://github.com/Niko1221/Strata/archive/refs/tags/v0.2.23.zip' -OutFile $zip -UseBasicParsing
+        $toolZipUrl = 'https://codeload.github.com/Niko1221/Strata/zip/refs/tags/v0.2.23'
+        $toolZipOk = $false
+        for ($toolTry=1; $toolTry -le 5; $toolTry++) {
+            try { Invoke-WebRequest -Uri $toolZipUrl -OutFile $zip -UseBasicParsing; $toolZipOk = $true; break }
+            catch { Write-Warning "official tools download attempt $toolTry failed: $($_.Exception.Message)"; if ($toolTry -lt 5) { Start-Sleep -Seconds ([Math]::Min(30, 2*$toolTry)) } }
+        }
+        if (-not $toolZipOk) { throw '无法下载官方工具源码包。模型文件已完成；可稍后重试，或先使用 -NoMtp -NoDFlash2。' }
         Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
         $src = Get-ChildItem -Directory $tmp | Where-Object Name -like 'Strata-*' | Select-Object -First 1
         if ($Mode -eq 'mtp') {
