@@ -11,6 +11,8 @@
 param(
   [string]$Root = (Join-Path (Get-Location) 'Qwen4-data'),
   [string]$Repo = 'unsloth/Qwen4-35B-A3B-GGUF',
+  [ValidateSet('ModelScope','HuggingFace')]
+  [string]$Source = 'ModelScope',
   [string]$Revision = 'main',
   [string]$Mirror = 'https://huggingface.co',
   [string]$Python = '',
@@ -20,7 +22,11 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'Continue'
 try { Add-Type -AssemblyName System.Net.Http -ErrorAction Stop } catch { }
 if ($PSVersionTable.PSVersion.Major -lt 7) { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 }
-$Base = "$($Mirror.TrimEnd('/'))/$Repo/resolve/$Revision/"
+if ($Source -eq 'ModelScope') {
+  $Base = "https://www.modelscope.cn/models/$Repo/resolve/$Revision/"
+} else {
+  $Base = "$($Mirror.TrimEnd('/'))/$Repo/resolve/$Revision/"
+}
 $Names = @(
   'Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf',
   'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
@@ -102,6 +108,7 @@ try {
 } finally { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
 Write-Host ''
 Write-Host "Done. Qwen4 data: $Root"
+Write-Host "Source: $Source"
 Write-Host "Model files: $modelDir"
 Write-Host "Trunk GGUF: $(Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-trunk40.gguf')"
 Write-Host "Pack: $(Join-Path $Root 'packs\q4_k_m')"
