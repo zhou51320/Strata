@@ -2,6 +2,8 @@ name: Qwen4 PR 7774 CUDA 13 sm_75 test bundle
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
   pull_request:
     paths:
       - '.github/workflows/qwen4-pr7774-sm75-cuda13.yml'
