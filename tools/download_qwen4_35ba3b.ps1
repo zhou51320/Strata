@@ -83,7 +83,7 @@ if (-not $py) { throw 'Python 3.10+ is required. Install Python, then run this s
 & $py -c 'import numpy' 2>$null
 if ($LASTEXITCODE -ne 0) { & $py -m pip install --user --upgrade numpy; if ($LASTEXITCODE -ne 0) { throw 'numpy installation failed' } }
 $modelDir = Join-Path $Root 'models\q4_k_m'; New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
-foreach ($n in $Names) { Fetch ($Base + 'Q4_K_M/' + $n) (Join-Path $modelDir $n) }
+foreach ($n in $Names) { Fetch ($Base + 'UD-Q4_K_M/' + $n) (Join-Path $modelDir $n) }
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('strata-qwen4-pr7774-' + [guid]::NewGuid()); New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 try {
