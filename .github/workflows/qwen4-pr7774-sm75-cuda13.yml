@@ -2,6 +2,10 @@ name: Qwen4 PR 7774 CUDA 13 sm_75 test bundle
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/qwen4-pr7774-sm75-cuda13.yml'
+      - 'tools/download_qwen4_35ba3b.ps1'
 
 jobs:
   build-qwen4-pr7774:
