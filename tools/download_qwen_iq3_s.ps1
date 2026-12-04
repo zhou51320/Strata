@@ -127,21 +127,27 @@ function Invoke-OfficialTool([string]$Mode) {
         if (-not $toolZipOk) { throw 'Could not download the official tools archive. The model files are complete; retry later, or use -NoMtp -NoDFlash2.' }
         Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
         $src = Get-ChildItem -Directory $tmp | Where-Object Name -like 'Strata-*' | Select-Object -First 1
+        if (-not $src) { throw 'The official Strata archive did not contain a source directory.' }
+        # Since Strata 0.2.23, Terminal tools and data live below terminal\.
+        # Keep this compatible with older archives too.
+        $toolRoot = if (Test-Path -LiteralPath (Join-Path $src.FullName 'terminal\tools')) {
+            Join-Path $src.FullName 'terminal'
+        } else { $src.FullName }
         if ($Mode -eq 'mtp') {
             New-Item -ItemType Directory -Force -Path (Join-Path $Root 'mtp') | Out-Null
-            & $py -3 (Join-Path $src.FullName 'tools\mtp_fetch.py') inventory --out (Join-Path $Root 'mtp-bf16')
-            & $py -3 (Join-Path $src.FullName 'tools\mtp_fetch.py') fetch --out (Join-Path $Root 'mtp-bf16')
-            & $py -3 (Join-Path $src.FullName 'tools\mtp_pack.py') --src (Join-Path $Root 'mtp-bf16') --experts q2_0 --out (Join-Path $Root 'mtp\mtp-q2_0.gguf')
-            & $py -3 (Join-Path $src.FullName 'tools\mtp_rt.py') --gguf (Join-Path $Root 'mtp\mtp-q2_0.gguf') --out (Join-Path $Root 'mtp\rt')
-            Copy-Item (Join-Path $src.FullName 'data\draft_vocab.bin') (Join-Path $Root 'mtp\rt\draft_vocab.bin') -Force
+            & $py -3 (Join-Path $toolRoot 'tools\mtp_fetch.py') inventory --out (Join-Path $Root 'mtp-bf16')
+            & $py -3 (Join-Path $toolRoot 'tools\mtp_fetch.py') fetch --out (Join-Path $Root 'mtp-bf16')
+            & $py -3 (Join-Path $toolRoot 'tools\mtp_pack.py') --src (Join-Path $Root 'mtp-bf16') --experts q2_0 --out (Join-Path $Root 'mtp\mtp-q2_0.gguf')
+            & $py -3 (Join-Path $toolRoot 'tools\mtp_rt.py') --gguf (Join-Path $Root 'mtp\mtp-q2_0.gguf') --out (Join-Path $Root 'mtp\rt')
+            Copy-Item (Join-Path $toolRoot 'data\draft_vocab.bin') (Join-Path $Root 'mtp\rt\draft_vocab.bin') -Force
             Remove-Item -Recurse -Force (Join-Path $Root 'mtp-bf16') -ErrorAction SilentlyContinue
         } else {
             $d = Join-Path $Root 'dflash2'; $s = Join-Path $d 'src'; New-Item -ItemType Directory -Force -Path $s | Out-Null
-            & $py -3 (Join-Path $src.FullName 'tools\dflash2_pack.py') --help | Out-Null
+            & $py -3 (Join-Path $toolRoot 'tools\dflash2_pack.py') --help | Out-Null
             $base = 'https://huggingface.co/incoai/Qwen3.8-Flash-Next-DFlash2/resolve/a22a1744e85c17364dcc54a6a420af7135d4c7f6/'
             Fetch ($base+'config.json') (Join-Path $s 'config.json') 1236 '2409575986f9ea24d455343eb469c0e6940def5edab1d1be503bb8eb4cc3b1b9'
             Fetch ($base+'model.safetensors') (Join-Path $s 'model.safetensors') 1206140008 'd6723f2a359eaf33ec0c95f22ae8edda896774020c552296a85e1913b4d3186f'
-            & $py -3 (Join-Path $src.FullName 'tools\dflash2_pack.py') (Join-Path $s 'model.safetensors') (Join-Path $s 'config.json') (Join-Path $d 'qwen3.8-flash-next-dflash2.q4_0.pack') --q4_0
+            & $py -3 (Join-Path $toolRoot 'tools\dflash2_pack.py') (Join-Path $s 'model.safetensors') (Join-Path $s 'config.json') (Join-Path $d 'qwen3.8-flash-next-dflash2.q4_0.pack') --q4_0
             Remove-Item -Recurse -Force $s
         }
         # The native IQ pack contains the tokenizer and expert index used by the
@@ -150,8 +156,8 @@ function Invoke-OfficialTool([string]$Mode) {
         if ($Mode -eq 'mtp') {
             $gguf = Join-Path $Root 'models\IQ3_S\Qwen3.8-Flash-Next-GSQ-RCO-IQ3_S-00001-of-00002.gguf'
             $pack = Join-Path $Root 'packs\iq3_s'
-            & $py -3 (Join-Path $src.FullName 'tools\iq_pack.py') --gguf $gguf --out $pack
-            & $py -3 (Join-Path $src.FullName 'tools\strata_tokenizer.py') --gguf $gguf --out (Join-Path $pack 'tokenizer')
+            & $py -3 (Join-Path $toolRoot 'tools\iq_pack.py') --gguf $gguf --out $pack
+            & $py -3 (Join-Path $toolRoot 'tools\strata_tokenizer.py') --gguf $gguf --out (Join-Path $pack 'tokenizer')
         }
         if ($LASTEXITCODE -ne 0) { throw "$Mode preparation failed (exit $LASTEXITCODE)" }
     } finally { if ($Source -eq 'ModelScope' -and $Mode -eq 'mtp') { Remove-Item Env:STRATA_SOURCE -ErrorAction SilentlyContinue }; Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
