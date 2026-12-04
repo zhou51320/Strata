@@ -1,0 +1,71 @@
+name: Qwen4 PR 7774 CUDA 13 sm_75 test bundle
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-qwen4-pr7774:
+    runs-on: ubuntu-24.04
+    container:
+      image: nvidia/cuda:13.0.0-devel-ubuntu24.04
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates cmake g++ git ninja-build python3 python3-pip \
+            zstd tar gzip
+      - name: Check out PR 7774 source
+        uses: actions/checkout@v4
+        with:
+          repository: Niko1221/Strata
+          ref: fd8d1a2d6c6621f153d89a37516a2c156cbb9e2d
+          fetch-depth: 1
+      - name: Configure Qwen4 q4_lite for CUDA 13 sm_75
+        run: |
+          cmake -S engine -B build-q4lite -G Ninja \
+            -DSTRATA_ENABLE_CUDA=ON \
+            -DSTRATA_NATIVE_EXPERTS=ON \
+            -DSTRATA_BUILD_TESTS=OFF \
+            -DSTRATA_EXPERIMENTAL_SM60=ON \
+            -DSTRATA_GEOMETRY=q4_lite \
+            -DCMAKE_CUDA_ARCHITECTURES=75 \
+            -DCMAKE_BUILD_TYPE=Release
+      - name: Build Qwen4 engine
+        run: cmake --build build-q4lite --target strata --parallel 2
+      - name: Assemble isolated Qwen4 bundle
+        run: |
+          rm -rf qwen4-pr7774-bundle qwen4-pr7774-sm75-cuda13.tar.gz qwen4-pr7774-sm75-cuda13.tar
+          mkdir -p qwen4-pr7774-bundle/engine qwen4-pr7774-bundle/tools
+          cp build-q4lite/strata qwen4-pr7774-bundle/engine/strata-qwen4
+          chmod 755 qwen4-pr7774-bundle/engine/strata-qwen4
+          cp terminal/tools/qwen4_split_gguf.py qwen4-pr7774-bundle/tools/
+          cp terminal/tools/iq_pack.py terminal/tools/strata_tokenizer.py qwen4-pr7774-bundle/tools/
+          cp terminal/tools/make_profile.py qwen4-pr7774-bundle/tools/ 2>/dev/null || true
+          cp -a terminal/tools qwen4-pr7774-bundle/terminal-tools
+          printf '%s\n' \
+            'Qwen4-35B-A3B PR #7774 experimental bundle' \
+            'CUDA 13 / sm_75 / q4_lite / no Qwen4 MTP or vision yet' \
+            "PR commit: fd8d1a2d6c6621f153d89a37516a2c156cbb9e2d" \
+            '' \
+            'Build model files with download_qwen4_35ba3b.ps1, then run:' \
+            '  ./engine/strata-qwen4 --pack Qwen4-data/packs/q4_k_m --native Qwen4-data/models/q4_k_m/*trunk40.gguf' \
+            'See the downloaded README and PR docs for --ple-gguf and layer split arguments.' \
+            > qwen4-pr7774-bundle/README.txt
+          printf 'PR: #7774\nCommit: fd8d1a2d6c6621f153d89a37516a2c156cbb9e2d\nGeometry: q4_lite\nCUDA architectures: 75\n' > qwen4-pr7774-bundle/BUILD_INFO.txt
+          ldd qwen4-pr7774-bundle/engine/strata-qwen4 | grep -E 'libcuda|libcudart|libcublas' || true
+          tar -C qwen4-pr7774-bundle -cf qwen4-pr7774-sm75-cuda13.tar .
+          gzip -n -c qwen4-pr7774-sm75-cuda13.tar > qwen4-pr7774-sm75-cuda13.tar.gz
+          gzip -t qwen4-pr7774-sm75-cuda13.tar.gz
+      - name: Upload Qwen4 engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen4-pr7774-sm75-cuda13-engine
+          path: qwen4-pr7774-bundle/engine/strata-qwen4
+          if-no-files-found: error
+      - name: Upload isolated Qwen4 bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen4-pr7774-sm75-cuda13-offline
+          path: qwen4-pr7774-sm75-cuda13.tar.gz
+          if-no-files-found: error
