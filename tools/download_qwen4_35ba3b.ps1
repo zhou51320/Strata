@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-  Download Qwen4-35B-A3B Q6_K_XL and prepare the Strata pack on Windows.
+  Download Qwen4-35B-A3B Q4_K_M and prepare the Strata pack on Windows.
 
 .DESCRIPTION
   This isolated downloader writes only below Qwen4-data\ and never changes
   Strata-data\ or an existing Strata installation. It downloads the Qwen4
-  Q6 model, picture projector and official MTP sidecar from ModelScope, then
+  selected quantization (Q4_K_M by default), picture projector and official MTP sidecar from ModelScope, then
   prepares the trunk GGUF, native pack, MTP runtime and a 40x256 profile.
 #>
 [CmdletBinding()]
@@ -13,7 +13,7 @@ param(
   [string]$Root = (Join-Path (Get-Location) 'Qwen4-data'),
   [string]$Repo = 'unsloth/Qwen4-35B-A3B-GGUF',
   [ValidateSet('UD-Q6_K_XL','UD-Q6_K','UD-Q4_K_M')]
-  [string]$Quant = 'UD-Q6_K_XL',
+  [string]$Quant = 'UD-Q4_K_M',
   [ValidateSet('ModelScope','HuggingFace')]
   [string]$Source = 'ModelScope',
   [string]$Revision = 'main',
