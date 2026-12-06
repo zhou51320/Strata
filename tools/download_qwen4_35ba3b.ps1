@@ -30,7 +30,7 @@ if ($Source -eq 'ModelScope') {
 } else {
   $Base = "$($Mirror.TrimEnd('/'))/$Repo/resolve/$Revision/"
 }
-$QuantLabel = $Quant.ToLowerInvariant().Replace('ud-', '').Replace('_', '-')
+$QuantLabel = $Quant.ToLowerInvariant().Replace('ud-', '')
 $Names = @(
   "Qwen4-35B-A3B-$Quant-00001-of-00002.gguf",
   "Qwen4-35B-A3B-$Quant-00002-of-00002.gguf"
