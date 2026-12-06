@@ -1,16 +1,19 @@
 <#
 .SYNOPSIS
-  Download Qwen4-35B-A3B Q4_K_M and prepare the PR #7774 Strata pack on Windows.
+  Download Qwen4-35B-A3B Q6_K_XL and prepare the Strata pack on Windows.
 
 .DESCRIPTION
   This isolated downloader writes only below Qwen4-data\ and never changes
-  Strata-data\ or an existing Strata installation. Qwen4 MTP is not built:
-  PR #7774 has not completed its Qwen4 MTP port yet.
+  Strata-data\ or an existing Strata installation. It downloads the Qwen4
+  Q6 model, picture projector and official MTP sidecar from ModelScope, then
+  prepares the trunk GGUF, native pack, MTP runtime and a 40x256 profile.
 #>
 [CmdletBinding()]
 param(
   [string]$Root = (Join-Path (Get-Location) 'Qwen4-data'),
   [string]$Repo = 'unsloth/Qwen4-35B-A3B-GGUF',
+  [ValidateSet('UD-Q6_K_XL','UD-Q6_K','UD-Q4_K_M')]
+  [string]$Quant = 'UD-Q6_K_XL',
   [ValidateSet('ModelScope','HuggingFace')]
   [string]$Source = 'ModelScope',
   [string]$Revision = 'main',
@@ -27,9 +30,10 @@ if ($Source -eq 'ModelScope') {
 } else {
   $Base = "$($Mirror.TrimEnd('/'))/$Repo/resolve/$Revision/"
 }
+$QuantLabel = $Quant.ToLowerInvariant().Replace('ud-', '').Replace('_', '-')
 $Names = @(
-  'Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf',
-  'Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf'
+  "Qwen4-35B-A3B-$Quant-00001-of-00002.gguf",
+  "Qwen4-35B-A3B-$Quant-00002-of-00002.gguf"
 )
 
 function Remote-Size([string]$Url) {
@@ -88,28 +92,54 @@ if (-not $py) { $py = (Get-Command python -ErrorAction SilentlyContinue).Source 
 if (-not $py) { throw 'Python 3.10+ is required. Install Python, then run this script again.' }
 & $py -c 'import numpy' 2>$null
 if ($LASTEXITCODE -ne 0) { & $py -m pip install --user --upgrade numpy; if ($LASTEXITCODE -ne 0) { throw 'numpy installation failed' } }
-$modelDir = Join-Path $Root 'models\q4_k_m'; New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
-foreach ($n in $Names) { Fetch ($Base + 'UD-Q4_K_M/' + $n) (Join-Path $modelDir $n) }
+$modelDir = Join-Path $Root ("models\" + $QuantLabel); New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
+foreach ($n in $Names) { Fetch ($Base + $Quant + '/' + $n) (Join-Path $modelDir $n) }
 
-$tmp = Join-Path ([IO.Path]::GetTempPath()) ('strata-qwen4-pr7774-' + [guid]::NewGuid()); New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+$mmproj = Join-Path $Root 'models\mmproj-BF16.gguf'
+Fetch ($Base + 'mmproj-BF16.gguf') $mmproj
+$mtpSrc = Join-Path $Root 'mtp\mtp-Qwen4-35B-A3B-Q8_0.gguf'
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $mtpSrc) | Out-Null
+Fetch ($Base + 'MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf') $mtpSrc
+
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ('strata-qwen4-tools-' + [guid]::NewGuid()); New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 try {
   $zip = Join-Path $tmp 'pr.zip'
-  Fetch 'https://codeload.github.com/Niko1221/Strata/zip/fd8d1a2d6c6621f153d89a37516a2c156cbb9e2d' $zip
+  Fetch 'https://codeload.github.com/Niko1221/Strata/zip/refs/tags/v0.2.28' $zip
   Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
   $src = Get-ChildItem -Directory $tmp | Where-Object Name -like 'Strata-*' | Select-Object -First 1
   $tools = Join-Path $src.FullName 'terminal\tools'
-  $first = Join-Path $modelDir $Names[0]; $trunk = Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-trunk40.gguf'
+  $first = Join-Path $modelDir $Names[0]; $trunk = Join-Path $modelDir ("Qwen4-35B-A3B-" + $Quant + "-trunk40.gguf")
   & $py (Join-Path $tools 'qwen4_split_gguf.py') --gguf $first --out $trunk
   if ($LASTEXITCODE -ne 0) { throw 'qwen4_split_gguf.py failed' }
-  $pack = Join-Path $Root 'packs\q4_k_m'
+  $pack = Join-Path $Root ("packs\" + $QuantLabel)
   & $py (Join-Path $tools 'iq_pack.py') --gguf $trunk --out $pack --compat-bf16
   if ($LASTEXITCODE -ne 0) { throw 'iq_pack.py failed' }
-  Copy-Item (Join-Path $src.FullName 'docs\QWEN4_35B.md') (Join-Path $Root 'QWEN4_35B_PR7774.md') -Force
+  & $py (Join-Path $tools 'qwen4_mtp_rt.py') --gguf $mtpSrc --out (Join-Path $Root 'mtp\rt')
+  if ($LASTEXITCODE -ne 0) { throw 'qwen4_mtp_rt.py failed' }
+  $profileCode = @(
+    'import argparse, struct'
+    'ap = argparse.ArgumentParser()'
+    'ap.add_argument("--out", required=True)'
+    'a = ap.parse_args()'
+    'layers, experts = 40, 256'
+    'pairs = [(layer, expert) for layer in range(layers) for expert in range(experts)]'
+    'table = [[-1] * experts for _ in range(layers)]'
+    'for slot, (layer, expert) in enumerate(pairs): table[layer][expert] = slot'
+    'with open(a.out, "wb") as f:'
+    '    f.write(b"STRP" + struct.pack("<5I", 1, layers, experts, len(pairs), len(pairs)))'
+    '    for layer, expert in pairs: f.write(struct.pack("<HH", layer, expert))'
+    '    for row in table: f.write(struct.pack("<%di" % experts, *row))'
+  )
+  ($profileCode -join [Environment]::NewLine) | Set-Content -LiteralPath (Join-Path $tmp 'make_qwen4_profile.py') -Encoding UTF8
+  & $py (Join-Path $tmp 'make_qwen4_profile.py') --out (Join-Path $Root 'data\expert-profile-qwen4-40x256.bin')
+  Copy-Item (Join-Path $src.FullName 'docs\QWEN4_35B.md') (Join-Path $Root 'QWEN4_35B.md') -Force
 } finally { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
 Write-Host ''
 Write-Host "Done. Qwen4 data: $Root"
 Write-Host "Source: $Source"
 Write-Host "Model files: $modelDir"
-Write-Host "Trunk GGUF: $(Join-Path $modelDir 'Qwen4-35B-A3B-UD-Q4_K_M-trunk40.gguf')"
-Write-Host "Pack: $(Join-Path $Root 'packs\q4_k_m')"
-Write-Host 'MTP is not generated: PR #7774 has not completed the Qwen4 MTP port.'
+Write-Host "Quant: $Quant"
+Write-Host "Trunk GGUF: $(Join-Path $modelDir ("Qwen4-35B-A3B-" + $Quant + "-trunk40.gguf"))"
+Write-Host "Pack: $(Join-Path $Root ("packs\" + $QuantLabel))"
+Write-Host "MTP runtime: $(Join-Path $Root 'mtp\rt')"
+Write-Host "Profile: $(Join-Path $Root 'data\expert-profile-qwen4-40x256.bin')"
