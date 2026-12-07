@@ -55,16 +55,18 @@ jobs:
           {
             "exe": "engine/strata-q4-lite",
             "args": [
-              "--pack", "Qwen4-data/packs/q6-k-xl",
-              "--native", "Qwen4-data/models/q6-k-xl/Qwen4-35B-A3B-UD-Q6_K_XL-trunk40.gguf",
-              "--native-dense-gguf", "Qwen4-data/models/q6-k-xl/Qwen4-35B-A3B-UD-Q6_K_XL-trunk40.gguf",
-              "--ple-gguf", "Qwen4-data/models/q6-k-xl/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf",
+              "--pack", "Qwen4-data/packs/q4_k_m",
+              "--native", "Qwen4-data/models/q4_k_m/Qwen4-35B-A3B-UD-Q4_K_M-trunk40.gguf",
+              "--native-dense-gguf", "Qwen4-data/models/q4_k_m/Qwen4-35B-A3B-UD-Q4_K_M-trunk40.gguf",
+              "--ple-gguf", "Qwen4-data/models/q4_k_m/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
               "--expert-profile", "Qwen4-data/data/expert-profile-qwen4-40x256.bin",
-              "--expert-cache", "auto", "--prefill", "2048", "--max-context", "32768",
-              "--kv", "int8", "--vram-reserve-mib", "768", "--spec", "2"
+              "--expert-cache", "auto", "--prefill", "2048", "--max-context", "262144",
+              "--kv", "int8", "--kv-resident", "32768", "--vram-reserve-mib", "768",
+              "--mtp", "Qwen4-data/mtp/rt", "--spec", "2", "--spec-min-p", "0.50",
+              "--host-core", "last", "--aux-cpus", "auto"
             ],
             "gpu": [0],
-            "env": {"CUDA_DEVICE_ORDER": "PCI_BUS_ID", "STRATA_NO_ARENA_THP": "1"}
+            "env": {"CUDA_DEVICE_ORDER": "PCI_BUS_ID", "STRATA_SM75_PERF": "1", "STRATA_NO_ARENA_THP": "1"}
           }
           EOF
           cat > qwen4-sm75-full/README.txt <<'EOF'
@@ -72,7 +74,7 @@ jobs:
           Source: Niko1221/Strata v0.2.28
           Engine: q4_lite, CUDA 13, sm_75
           This contains engine, CUDA runtime libraries, Python server/control and tools.
-          Model files are not bundled. Recommended single 2080 Ti: spec 2, int8 KV, 32K context.
+          Model files are not bundled. Recommended single 2080 Ti: spec 2, int8 KV, 256K context.
           EOF
           printf 'Strata: v0.2.28\nGeometry: q4_lite\nCUDA: 13.0\nArchitecture: sm_75\n' > qwen4-sm75-full/BUILD_INFO.txt
           tar -C qwen4-sm75-full -cf qwen4-sm75-cuda13-full.tar .
