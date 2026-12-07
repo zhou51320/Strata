@@ -94,12 +94,22 @@ if ($LASTEXITCODE -ne 0) { & $py -m pip install --user --upgrade numpy; if ($LAS
 $modelDir = Join-Path $Root ("models\" + $QuantLabel); New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
 foreach ($n in $Names) { Fetch ($Base + 'IQ3_S/' + $n) (Join-Path $modelDir $n) }
 
-$mmproj = Join-Path $Root 'models\mmproj-BF16.gguf'
-try { Fetch ($Base + 'mmproj-BF16.gguf') $mmproj }
-catch { Write-Warning "mmproj-BF16.gguf was not found in this repository; vision files can be added separately." }
+$mmproj = Join-Path $Root 'models\mmproj-Qwen4-35B-A3B-BF16.gguf'
+try { Fetch ($Base + 'mmproj-Qwen4-35B-A3B-BF16.gguf') $mmproj }
+catch { Write-Warning "mmproj-Qwen4-35B-A3B-BF16.gguf was not found; vision files can be added separately." }
 $ngramSrc = Join-Path $Root 'ngram\Qwen4-35B-A3B-ngram-BF16.gguf'
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ngramSrc) | Out-Null
 Fetch ($Base + 'ngram/Qwen4-35B-A3B-ngram-BF16.gguf') $ngramSrc
+$modelShard2 = Join-Path $modelDir $Names[1]
+if (-not (Test-Path -LiteralPath $modelShard2)) {
+  try {
+    New-Item -ItemType HardLink -Path $modelShard2 -Target $ngramSrc -ErrorAction Stop | Out-Null
+    Write-Host "LINK $([IO.Path]::GetFileName($modelShard2)) -> ngram table (hardlink)"
+  } catch {
+    Copy-Item -LiteralPath $ngramSrc -Destination $modelShard2
+    Write-Host "COPY $([IO.Path]::GetFileName($modelShard2)) <- ngram table"
+  }
+}
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('strata-qwen4-tools-' + [guid]::NewGuid()); New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 try {
@@ -142,5 +152,5 @@ Write-Host "Model files: $modelDir"
 Write-Host "Quant: $Quant"
 Write-Host "Trunk GGUF: $(Join-Path $modelDir 'Qwen4-35B-A3B-GSQ-RCO-IQ3_S-trunk40.gguf')"
 Write-Host "Pack: $(Join-Path $Root ("packs\" + $QuantLabel))"
-Write-Host "Ngram draft: $ngramSrc"
+Write-Host "Ngram table: $ngramSrc"
 Write-Host "Profile: $(Join-Path $Root 'data\expert-profile-qwen4-40x256.bin')"
