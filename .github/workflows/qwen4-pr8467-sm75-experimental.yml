@@ -27,6 +27,13 @@ jobs:
             -DSTRATA_GEOMETRY=q4_lite -DCMAKE_CUDA_ARCHITECTURES=75 \
             -DCMAKE_BUILD_TYPE=Release
           cmake --build build-q4lite --target strata --parallel 2
+      - name: Build main Strata engine for CUDA 13 SM75
+        run: |
+          cmake -S engine -B build-main -G Ninja \
+            -DSTRATA_ENABLE_CUDA=ON -DSTRATA_NATIVE_EXPERTS=ON \
+            -DSTRATA_BUILD_TESTS=OFF -DSTRATA_EXPERIMENTAL_SM60=ON \
+            -DCMAKE_CUDA_ARCHITECTURES=75 -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-main --target strata --parallel 2
       - name: Build CUDA 13 SM75 vision
         run: |
           cmake -S terminal/tools/vision -B build-vision -G Ninja \
@@ -40,6 +47,7 @@ jobs:
           rm -rf "$out" "$out.tar.gz"
           mkdir -p "$out"/engine "$out"/lib "$out"/python "$out"/serve "$out"/strata_control "$out"/tools "$out"/config
           cp build-q4lite/strata "$out/engine/strata-q4-lite"
+          cp build-main/strata "$out/engine/strata"
           cp build-vision/bin/strata-vision "$out/engine/strata-vision"
           chmod 755 "$out"/engine/*
           cp -a terminal/serve/. "$out/serve/"
@@ -48,7 +56,7 @@ jobs:
           python3 -m pip install --no-cache-dir --target "$out/python" -r terminal/requirements.txt
           for lib in libcudart.so.13* libcublas.so.13* libcublasLt.so.13* libnvrtc.so.13* libnvJitLink.so.13*; do cp -L /usr/local/cuda/lib64/$lib "$out/lib/" 2>/dev/null || true; done
           cp config/qwen4-single-2080ti-22g-experimental.json "$out/config/"
-          printf 'Source: PR #8467 (b27a486f)\nEngine: q4_lite CUDA 13 sm_75\nExperimental: yes\n' > "$out/BUILD_INFO.txt"
+          printf 'Source: PR #8467 (b27a486f)\nEngines: strata + q4_lite CUDA 13 sm_75\nVision: CUDA 13 sm_75, NCCL off\nExperimental: yes\n' > "$out/BUILD_INFO.txt"
           tar -czf "$out.tar.gz" -C "$out" .
       - name: Upload experimental bundle
         uses: actions/upload-artifact@v4
