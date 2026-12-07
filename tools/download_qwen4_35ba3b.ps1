@@ -1,22 +1,21 @@
 <#
 .SYNOPSIS
-  Download Qwen4-35B-A3B Q4_K_M and prepare the Strata pack on Windows.
+  Download Qwen4-35B-A3B IQ3_S and prepare the Strata-data/qwen4 layout on Windows.
 
 .DESCRIPTION
-  This isolated downloader writes only below Qwen4-data\ and never changes
-  Strata-data\ or an existing Strata installation. It downloads the Qwen4
-  selected quantization (Q4_K_M by default), picture projector and official MTP sidecar from ModelScope, then
-  prepares the trunk GGUF, native pack, MTP runtime and a 40x256 profile.
+  This downloader writes below Strata-data\qwen4\ (or -Root) and reuses completed files.
+  It downloads ISTA-DASLab's IQ3_S shards and ngram BF16 draft file from ModelScope,
+  then prepares the trunk GGUF, native pack, tokenizer and a 40x256 profile.
 #>
 [CmdletBinding()]
 param(
-  [string]$Root = (Join-Path (Get-Location) 'Qwen4-data'),
-  [string]$Repo = 'unsloth/Qwen4-35B-A3B-GGUF',
-  [ValidateSet('UD-Q6_K_XL','UD-Q6_K','UD-Q4_K_M')]
-  [string]$Quant = 'UD-Q4_K_M',
+  [string]$Root = (Join-Path (Get-Location) 'Strata-data\qwen4'),
+  [string]$Repo = 'ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF',
+  [ValidateSet('IQ3_S')]
+  [string]$Quant = 'IQ3_S',
   [ValidateSet('ModelScope','HuggingFace')]
   [string]$Source = 'ModelScope',
-  [string]$Revision = 'main',
+  [string]$Revision = 'master',
   [string]$Mirror = 'https://huggingface.co',
   [string]$Python = '',
   [switch]$Force
@@ -30,10 +29,10 @@ if ($Source -eq 'ModelScope') {
 } else {
   $Base = "$($Mirror.TrimEnd('/'))/$Repo/resolve/$Revision/"
 }
-$QuantLabel = $Quant.ToLowerInvariant().Replace('ud-', '')
+$QuantLabel = $Quant.ToLowerInvariant()
 $Names = @(
-  "Qwen4-35B-A3B-$Quant-00001-of-00002.gguf",
-  "Qwen4-35B-A3B-$Quant-00002-of-00002.gguf"
+  "Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf",
+  "Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00002-of-00002.gguf"
 )
 
 function Remote-Size([string]$Url) {
@@ -93,13 +92,14 @@ if (-not $py) { throw 'Python 3.10+ is required. Install Python, then run this s
 & $py -c 'import numpy' 2>$null
 if ($LASTEXITCODE -ne 0) { & $py -m pip install --user --upgrade numpy; if ($LASTEXITCODE -ne 0) { throw 'numpy installation failed' } }
 $modelDir = Join-Path $Root ("models\" + $QuantLabel); New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
-foreach ($n in $Names) { Fetch ($Base + $Quant + '/' + $n) (Join-Path $modelDir $n) }
+foreach ($n in $Names) { Fetch ($Base + 'IQ3_S/' + $n) (Join-Path $modelDir $n) }
 
 $mmproj = Join-Path $Root 'models\mmproj-BF16.gguf'
-Fetch ($Base + 'mmproj-BF16.gguf') $mmproj
-$mtpSrc = Join-Path $Root 'mtp\mtp-Qwen4-35B-A3B-Q8_0.gguf'
-New-Item -ItemType Directory -Force -Path (Split-Path -Parent $mtpSrc) | Out-Null
-Fetch ($Base + 'MTP/mtp-Qwen4-35B-A3B-Q8_0.gguf') $mtpSrc
+try { Fetch ($Base + 'mmproj-BF16.gguf') $mmproj }
+catch { Write-Warning "mmproj-BF16.gguf was not found in this repository; vision files can be added separately." }
+$ngramSrc = Join-Path $Root 'ngram\Qwen4-35B-A3B-ngram-BF16.gguf'
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ngramSrc) | Out-Null
+Fetch ($Base + 'ngram/Qwen4-35B-A3B-ngram-BF16.gguf') $ngramSrc
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('strata-qwen4-tools-' + [guid]::NewGuid()); New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 try {
@@ -108,14 +108,12 @@ try {
   Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
   $src = Get-ChildItem -Directory $tmp | Where-Object Name -like 'Strata-*' | Select-Object -First 1
   $tools = Join-Path $src.FullName 'terminal\tools'
-  $first = Join-Path $modelDir $Names[0]; $trunk = Join-Path $modelDir ("Qwen4-35B-A3B-" + $Quant + "-trunk40.gguf")
+  $first = Join-Path $modelDir $Names[0]; $trunk = Join-Path $modelDir 'Qwen4-35B-A3B-GSQ-RCO-IQ3_S-trunk40.gguf'
   & $py (Join-Path $tools 'qwen4_split_gguf.py') --gguf $first --out $trunk
   if ($LASTEXITCODE -ne 0) { throw 'qwen4_split_gguf.py failed' }
   $pack = Join-Path $Root ("packs\" + $QuantLabel)
   & $py (Join-Path $tools 'iq_pack.py') --gguf $trunk --out $pack --compat-bf16
   if ($LASTEXITCODE -ne 0) { throw 'iq_pack.py failed' }
-  & $py (Join-Path $tools 'qwen4_mtp_rt.py') --gguf $mtpSrc --out (Join-Path $Root 'mtp\rt')
-  if ($LASTEXITCODE -ne 0) { throw 'qwen4_mtp_rt.py failed' }
   $profileCode = @(
     'import argparse, struct'
     'ap = argparse.ArgumentParser()'
@@ -142,7 +140,7 @@ Write-Host "Done. Qwen4 data: $Root"
 Write-Host "Source: $Source"
 Write-Host "Model files: $modelDir"
 Write-Host "Quant: $Quant"
-Write-Host "Trunk GGUF: $(Join-Path $modelDir ("Qwen4-35B-A3B-" + $Quant + "-trunk40.gguf"))"
+Write-Host "Trunk GGUF: $(Join-Path $modelDir 'Qwen4-35B-A3B-GSQ-RCO-IQ3_S-trunk40.gguf')"
 Write-Host "Pack: $(Join-Path $Root ("packs\" + $QuantLabel))"
-Write-Host "MTP runtime: $(Join-Path $Root 'mtp\rt')"
+Write-Host "Ngram draft: $ngramSrc"
 Write-Host "Profile: $(Join-Path $Root 'data\expert-profile-qwen4-40x256.bin')"
