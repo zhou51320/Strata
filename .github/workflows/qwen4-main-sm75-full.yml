@@ -54,6 +54,7 @@ jobs:
           cat > qwen4-sm75-full/config/qwen4-single-2080ti.json <<'EOF'
           {
             "exe": "engine/strata-q4-lite",
+            "model_name": "qwen4-35b-a3b-q4_k_m",
             "args": [
               "--pack", "Qwen4-data/packs/q4_k_m",
               "--native", "Qwen4-data/models/q4_k_m/Qwen4-35B-A3B-UD-Q4_K_M-trunk40.gguf",
