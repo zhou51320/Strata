@@ -1,0 +1,40 @@
+{
+  "exe": "engine/strata-q4-lite",
+  "args": [
+    "--pack", "../Strata-data/qwen4/packs/q4_k_m",
+    "--native", "../Strata-data/qwen4/models/q4_k_m/Qwen4-35B-A3B-UD-Q4_K_M-trunk40.gguf",
+    "--native-dense-gguf", "../Strata-data/qwen4/models/q4_k_m/Qwen4-35B-A3B-UD-Q4_K_M-trunk40.gguf",
+    "--ple-gguf", "../Strata-data/qwen4/models/q4_k_m/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+    "--expert-profile", "../Strata-data/qwen4/data/expert-profile-qwen4-40x256.bin",
+    "--expert-cache", "auto", "--prefill", "2048", "--max-context", "262144",
+    "--kv", "int8", "--kv-resident", "32768", "--vram-reserve-mib", "768",
+    "--mtp", "../Strata-data/qwen4/mtp/rt", "--spec", "2", "--spec-min-p", "0.50",
+    "--host-core", "last", "--aux-cpus", "auto"
+  ],
+  "gpu": [0],
+  "env": {
+    "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
+    "STRATA_SM75_PERF": "1",
+    "STRATA_BF16_TC": "1",
+    "STRATA_SELECT_SIMT": "1",
+    "STRATA_PA_V2T": "1",
+    "STRATA_EXP_MODE": "8",
+    "STRATA_GDN_TC": "2",
+    "STRATA_PF_FUSED": "1",
+    "STRATA_PF_FUSED_SM75": "1",
+    "STRATA_STAGE_TRIM": "1",
+    "STRATA_MMQ_DIRECT": "1",
+    "STRATA_IQ_MT_MIN": "1",
+    "STRATA_NO_ARENA_THP": "1"
+  },
+  "vision": {
+    "exe": "engine/strata-vision",
+    "mmproj": "../Strata-data/qwen4/models/mmproj-BF16.gguf",
+    "model": "../Strata-data/qwen4/models/q4_k_m/Qwen4-35B-A3B-UD-Q4_K_M-trunk40.gguf",
+    "gpu": false,
+    "max_tokens": 300,
+    "threads": 12
+  },
+  "experimental": true,
+  "experimental_note": "Includes opt-in SM75/GDN and community switches; benchmark against the stable config and disable any switch that regresses or changes output."
+}
