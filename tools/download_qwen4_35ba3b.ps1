@@ -92,7 +92,7 @@ if (-not $py) { throw 'Python 3.10+ is required. Install Python, then run this s
 & $py -c 'import numpy' 2>$null
 if ($LASTEXITCODE -ne 0) { & $py -m pip install --user --upgrade numpy; if ($LASTEXITCODE -ne 0) { throw 'numpy installation failed' } }
 $modelDir = Join-Path $Root ("models\" + $QuantLabel); New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
-foreach ($n in $Names) { Fetch ($Base + 'IQ3_S/' + $n) (Join-Path $modelDir $n) }
+foreach ($n in $Names) { Fetch ($Base + $n) (Join-Path $modelDir $n) }
 
 $mmproj = Join-Path $Root 'models\mmproj-Qwen4-35B-A3B-BF16.gguf'
 try { Fetch ($Base + 'mmproj-Qwen4-35B-A3B-BF16.gguf') $mmproj }
