@@ -24,5 +24,13 @@
     "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
     "STRATA_SM75_PERF": "1",
     "STRATA_NO_ARENA_THP": "1"
+  },
+  "vision": {
+    "exe": "engine/strata-vision",
+    "mmproj": "../Strata-data/qwen4/models/mmproj-BF16.gguf",
+    "model": "../Strata-data/qwen4/models/q4_k_m/Qwen4-35B-A3B-UD-Q4_K_M-trunk40.gguf",
+    "gpu": false,
+    "max_tokens": 300,
+    "threads": 12
   }
 }

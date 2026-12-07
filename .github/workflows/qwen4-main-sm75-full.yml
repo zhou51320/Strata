@@ -28,12 +28,20 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release
       - name: Build latest Qwen4 engine
         run: cmake --build build-q4lite --target strata --parallel 2
+      - name: Build Qwen4 vision encoder for CUDA 13 sm_75
+        run: |
+          cmake -S terminal/tools/vision -B build-vision -G Ninja \
+            -DSTRATA_VISION_CUDA=ON -DSTRATA_PORTABLE=ON \
+            -DCMAKE_CUDA_ARCHITECTURES=75 -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-vision --target strata-vision --parallel 1
       - name: Assemble complete Ubuntu offline bundle
         run: |
           rm -rf qwen4-sm75-full qwen4-sm75-cuda13-full.tar qwen4-sm75-cuda13-full.tar.gz
           mkdir -p qwen4-sm75-full/engine qwen4-sm75-full/lib qwen4-sm75-full/python qwen4-sm75-full/serve qwen4-sm75-full/strata_control qwen4-sm75-full/data qwen4-sm75-full/tools qwen4-sm75-full/config
           cp build-q4lite/strata qwen4-sm75-full/engine/strata-q4-lite
           chmod 755 qwen4-sm75-full/engine/strata-q4-lite
+          cp build-vision/bin/strata-vision qwen4-sm75-full/engine/strata-vision
+          chmod 755 qwen4-sm75-full/engine/strata-vision
           cp -a terminal/serve/. qwen4-sm75-full/serve/
           cp -a terminal/strata_control/. qwen4-sm75-full/strata_control/
           cp -a terminal/tools/. qwen4-sm75-full/tools/
@@ -66,14 +74,24 @@ jobs:
               "--host-core", "last", "--aux-cpus", "auto"
             ],
             "gpu": [0],
-            "env": {"CUDA_DEVICE_ORDER": "PCI_BUS_ID", "STRATA_SM75_PERF": "1", "STRATA_NO_ARENA_THP": "1"}
+            "env": {"CUDA_DEVICE_ORDER": "PCI_BUS_ID", "STRATA_SM75_PERF": "1", "STRATA_NO_ARENA_THP": "1"},
+            "vision": {
+              "exe": "engine/strata-vision",
+              "mmproj": "../Strata-data/qwen4/models/mmproj-BF16.gguf",
+              "model": "../Strata-data/qwen4/models/q4_k_m/Qwen4-35B-A3B-UD-Q4_K_M-trunk40.gguf",
+              "gpu": false,
+              "max_tokens": 300,
+              "threads": 12
+            }
           }
           EOF
           cat > qwen4-sm75-full/README.txt <<'EOF'
           Qwen4-35B-A3B Strata latest main full bundle
           Source: Niko1221/Strata v0.2.28
           Engine: q4_lite, CUDA 13, sm_75
-          This contains engine, CUDA runtime libraries, Python server/control and tools.
+          This contains engine, CUDA runtime libraries, CUDA 13 sm_75 strata-vision,
+          Python server/control and tools. Vision is configured for CPU execution
+          so it does not evict Qwen4 experts from the 22G card.
           Model files are not bundled. Recommended single 2080 Ti: spec 2, int8 KV, 256K context.
           EOF
           printf 'Strata: v0.2.28\nGeometry: q4_lite\nCUDA: 13.0\nArchitecture: sm_75\n' > qwen4-sm75-full/BUILD_INFO.txt
@@ -83,6 +101,6 @@ jobs:
       - name: Upload complete Qwen4 bundle
         uses: actions/upload-artifact@v4
         with:
-          name: qwen4-sm75-cuda13-full
+          name: qwen4-sm75-cuda13-full-vision
           path: qwen4-sm75-cuda13-full.tar.gz
           if-no-files-found: error
