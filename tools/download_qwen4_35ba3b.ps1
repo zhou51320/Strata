@@ -131,7 +131,10 @@ try {
     '    for row in table: f.write(struct.pack("<%di" % experts, *row))'
   )
   ($profileCode -join [Environment]::NewLine) | Set-Content -LiteralPath (Join-Path $tmp 'make_qwen4_profile.py') -Encoding UTF8
-  & $py (Join-Path $tmp 'make_qwen4_profile.py') --out (Join-Path $Root 'data\expert-profile-qwen4-40x256.bin')
+  $profileDir = Join-Path $Root 'data'
+  New-Item -ItemType Directory -Force -Path $profileDir | Out-Null
+  & $py (Join-Path $tmp 'make_qwen4_profile.py') --out (Join-Path $profileDir 'expert-profile-qwen4-40x256.bin')
+  if ($LASTEXITCODE -ne 0) { throw 'Qwen4 expert profile generation failed' }
   Copy-Item (Join-Path $src.FullName 'docs\QWEN4_35B.md') (Join-Path $Root 'QWEN4_35B.md') -Force
 } finally { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
 Write-Host ''
