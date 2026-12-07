@@ -1,0 +1,58 @@
+name: Qwen4 PR8467 SM75 CUDA13 experimental full Ubuntu bundle
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container:
+      image: nvidia/cuda:13.0.0-devel-ubuntu24.04
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates cmake g++ git ninja-build python3 python3-pip zstd tar gzip
+      - name: Check out PR 8467
+        uses: actions/checkout@v4
+        with:
+          repository: Niko1221/Strata
+          ref: b27a486f07d19f59da65ae613a96396f8f0ac457
+          fetch-depth: 1
+      - name: Build SM75 experimental engine
+        run: |
+          cmake -S engine -B build-q4lite -G Ninja \
+            -DSTRATA_ENABLE_CUDA=ON -DSTRATA_NATIVE_EXPERTS=ON \
+            -DSTRATA_BUILD_TESTS=OFF -DSTRATA_EXPERIMENTAL_SM60=ON \
+            -DSTRATA_GEOMETRY=q4_lite -DCMAKE_CUDA_ARCHITECTURES=75 \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-q4lite --target strata --parallel 2
+      - name: Build CUDA 13 SM75 vision
+        run: |
+          cmake -S terminal/tools/vision -B build-vision -G Ninja \
+            -DSTRATA_VISION_CUDA=ON -DSTRATA_VISION_NCCL=OFF -DSTRATA_PORTABLE=ON \
+            -DCMAKE_CUDA_ARCHITECTURES=75 -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-vision --target strata-vision --parallel 1
+      - name: Assemble experimental offline bundle
+        run: |
+          set -eu
+          out=qwen4-pr8467-sm75-cuda13-experimental
+          rm -rf "$out" "$out.tar.gz"
+          mkdir -p "$out"/engine "$out"/lib "$out"/python "$out"/serve "$out"/strata_control "$out"/tools "$out"/config
+          cp build-q4lite/strata "$out/engine/strata-q4-lite"
+          cp build-vision/bin/strata-vision "$out/engine/strata-vision"
+          chmod 755 "$out"/engine/*
+          cp -a terminal/serve/. "$out/serve/"
+          cp -a terminal/strata_control/. "$out/strata_control/"
+          cp -a terminal/tools/. "$out/tools/"
+          python3 -m pip install --no-cache-dir --target "$out/python" -r terminal/requirements.txt
+          for lib in libcudart.so.13* libcublas.so.13* libcublasLt.so.13* libnvrtc.so.13* libnvJitLink.so.13*; do cp -L /usr/local/cuda/lib64/$lib "$out/lib/" 2>/dev/null || true; done
+          cp config/qwen4-single-2080ti-22g-experimental.json "$out/config/"
+          printf 'Source: PR #8467 (b27a486f)\nEngine: q4_lite CUDA 13 sm_75\nExperimental: yes\n' > "$out/BUILD_INFO.txt"
+          tar -czf "$out.tar.gz" -C "$out" .
+      - name: Upload experimental bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen4-pr8467-sm75-cuda13-experimental
+          path: qwen4-pr8467-sm75-cuda13-experimental.tar.gz
+          if-no-files-found: error
