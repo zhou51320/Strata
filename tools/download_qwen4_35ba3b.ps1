@@ -4,7 +4,8 @@
 
 .DESCRIPTION
   This downloader writes below Strata-data\qwen4\ (or -Root) and reuses completed files.
-  It downloads ISTA-DASLab's IQ3_S model and BF16 ngram/PLE table from ModelScope,
+  It downloads ISTA-DASLab's IQ3_S model and BF16 ngram/PLE table from ModelScope
+  directly under the model's expected second-shard filename,
   extracts the in-file MTP runtime, and (unless -NoDFlash2 is set) fetches and packs
   RadixArk's separate Qwen4 DFlash2 drafter.
 #>
@@ -99,24 +100,34 @@ Fetch ($Base + $Names[0]) (Join-Path $modelDir $Names[0])
 $mmproj = Join-Path $Root 'models\mmproj-Qwen4-35B-A3B-BF16.gguf'
 try { Fetch ($Base + 'mmproj-Qwen4-35B-A3B-BF16.gguf') $mmproj }
 catch { Write-Warning "mmproj-Qwen4-35B-A3B-BF16.gguf was not found; vision files can be added separately." }
-$ngramSrc = Join-Path $Root 'ngram\Qwen4-35B-A3B-ngram-BF16.gguf'
-New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ngramSrc) | Out-Null
-Fetch ($Base + 'ngram/Qwen4-35B-A3B-ngram-BF16.gguf') $ngramSrc
 $modelShard2 = Join-Path $modelDir $Names[1]
-if (Test-Path -LiteralPath $modelShard2) {
-  $existingSize = (Get-Item -LiteralPath $modelShard2).Length
-  $ngramSize = (Get-Item -LiteralPath $ngramSrc).Length
-  if ($existingSize -ne $ngramSize) {
-    throw "Existing second shard has size $existingSize, but the ngram table has size $ngramSize. Move the incomplete or wrong file aside, then rerun."
+$ngramUrl = $Base + 'ngram/Qwen4-35B-A3B-ngram-BF16.gguf'
+$legacyNgram = Join-Path $Root 'ngram\Qwen4-35B-A3B-ngram-BF16.gguf'
+
+# Older versions downloaded the table to a separate ngram directory and then
+# linked/copied it as shard 2. Reuse that file if needed, then remove the
+# redundant legacy name once the expected shard is safely present.
+if (-not (Test-Path -LiteralPath $modelShard2) -and (Test-Path -LiteralPath $legacyNgram)) {
+  $expectedNgramSize = Remote-Size $ngramUrl
+  $legacySize = (Get-Item -LiteralPath $legacyNgram).Length
+  if (($expectedNgramSize -eq 0) -or ($legacySize -eq $expectedNgramSize)) {
+    Move-Item -LiteralPath $legacyNgram -Destination $modelShard2
+    Write-Host "MOVE $([IO.Path]::GetFileName($legacyNgram)) -> $([IO.Path]::GetFileName($modelShard2))"
   }
-  Write-Host "OK  $([IO.Path]::GetFileName($modelShard2)) (already present; same size as ngram table)"
-} else {
-  try {
-    New-Item -ItemType HardLink -Path $modelShard2 -Target $ngramSrc -ErrorAction Stop | Out-Null
-    Write-Host "LINK $([IO.Path]::GetFileName($modelShard2)) -> ngram table (hardlink)"
-  } catch {
-    Copy-Item -LiteralPath $ngramSrc -Destination $modelShard2
-    Write-Host "COPY $([IO.Path]::GetFileName($modelShard2)) <- ngram table"
+}
+Fetch $ngramUrl $modelShard2
+if (Test-Path -LiteralPath $legacyNgram) {
+  $shardSize = (Get-Item -LiteralPath $modelShard2).Length
+  $legacySize = (Get-Item -LiteralPath $legacyNgram).Length
+  if ($legacySize -eq $shardSize) {
+    Remove-Item -LiteralPath $legacyNgram -Force
+    Write-Host 'Removed redundant legacy ngram copy; model shard 2 is retained.'
+    $legacyDir = Split-Path -Parent $legacyNgram
+    if (-not (Get-ChildItem -LiteralPath $legacyDir -Force | Select-Object -First 1)) {
+      Remove-Item -LiteralPath $legacyDir -Force
+    }
+  } else {
+    Write-Warning 'Kept legacy ngram file because its size differs from model shard 2.'
   }
 }
 
@@ -183,6 +194,6 @@ Write-Host "Quant: $Quant"
 Write-Host "Trunk GGUF: $(Join-Path $modelDir 'Qwen4-35B-A3B-GSQ-RCO-IQ3_S-trunk40.gguf')"
 Write-Host "Pack: $(Join-Path $Root ("packs\" + $QuantLabel))"
 Write-Host "MTP runtime: $(Join-Path $Root 'mtp\rt')"
-Write-Host "Ngram table: $ngramSrc"
+Write-Host "Ngram/PLE table (model shard 2): $modelShard2"
 Write-Host "Profile: $(Join-Path $Root 'data\expert-profile-qwen4-40x256.bin')"
 if (-not $NoDFlash2) { Write-Host "DFlash2 pack: $(Join-Path $Root 'dflash2\qwen4-35b-a3b-dflash2-q4_0.pack')" }
