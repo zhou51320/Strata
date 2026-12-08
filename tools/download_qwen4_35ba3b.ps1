@@ -92,7 +92,7 @@ if (-not $py) { throw 'Python 3.10+ is required. Install Python, then run this s
 & $py -c 'import numpy' 2>$null
 if ($LASTEXITCODE -ne 0) { & $py -m pip install --user --upgrade numpy; if ($LASTEXITCODE -ne 0) { throw 'numpy installation failed' } }
 $modelDir = Join-Path $Root ("models\" + $QuantLabel); New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
-foreach ($n in $Names) { Fetch ($Base + $n) (Join-Path $modelDir $n) }
+Fetch ($Base + $Names[0]) (Join-Path $modelDir $Names[0])
 
 $mmproj = Join-Path $Root 'models\mmproj-Qwen4-35B-A3B-BF16.gguf'
 try { Fetch ($Base + 'mmproj-Qwen4-35B-A3B-BF16.gguf') $mmproj }
@@ -101,7 +101,14 @@ $ngramSrc = Join-Path $Root 'ngram\Qwen4-35B-A3B-ngram-BF16.gguf'
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ngramSrc) | Out-Null
 Fetch ($Base + 'ngram/Qwen4-35B-A3B-ngram-BF16.gguf') $ngramSrc
 $modelShard2 = Join-Path $modelDir $Names[1]
-if (-not (Test-Path -LiteralPath $modelShard2)) {
+if (Test-Path -LiteralPath $modelShard2) {
+  $existingSize = (Get-Item -LiteralPath $modelShard2).Length
+  $ngramSize = (Get-Item -LiteralPath $ngramSrc).Length
+  if ($existingSize -ne $ngramSize) {
+    throw "Existing second shard has size $existingSize, but the ngram table has size $ngramSize. Move the incomplete or wrong file aside, then rerun."
+  }
+  Write-Host "OK  $([IO.Path]::GetFileName($modelShard2)) (already present; same size as ngram table)"
+} else {
   try {
     New-Item -ItemType HardLink -Path $modelShard2 -Target $ngramSrc -ErrorAction Stop | Out-Null
     Write-Host "LINK $([IO.Path]::GetFileName($modelShard2)) -> ngram table (hardlink)"
