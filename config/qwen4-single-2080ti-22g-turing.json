@@ -1,5 +1,5 @@
 {
-  "exe": "engine/strata",
+  "exe": "engine/strata-q4-lite",
   "model_name": "qwen4-35b-a3b-iq3_s",
   "args": [
     "--pack", "../Strata-data/qwen4/packs/iq3_s",
@@ -13,8 +13,10 @@
     "--kv", "int8",
     "--kv-resident", "32768",
     "--vram-reserve-mib", "768",
-    "--spec", "2",
-    "--spec-min-p", "0.50",
+    "--mtp", "../Strata-data/qwen4/mtp/rt",
+    "--mtp-hnorm", "stream",
+    "--spec", "4",
+    "--spec-min-p", "0.35",
     "--host-core", "last",
     "--aux-cpus", "auto"
   ],
@@ -37,8 +39,8 @@
     "threads": 12
   },
   "notes": {
-    "ple": "The downloader links ngram/Qwen4-35B-A3B-ngram-BF16.gguf as shard 2; use that shard for --ple-gguf. It is not an MTP drafter.",
-    "drafting": "The downloader does not create an MTP runtime. No --mtp is set. DFlash2 is not supported for this Qwen4 model; its engine drafter targets Qwen3.8-Flash-Next.",
-    "context": "262144 is retained from the user's requested context; confirm available host and GPU memory during startup."
+    "ple": "The second shard is the ngram/PLE table; it is not the MTP draft layer.",
+    "mtp": "The downloader extracts in-file blk.40 from shard 1 to mtp/rt. Requires the Qwen4-capable q4-lite engine 0.1.76 or newer.",
+    "context": "262144 retained as requested; actual memory use depends on prompt and cache residency."
   }
 }

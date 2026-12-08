@@ -4,8 +4,9 @@
 
 .DESCRIPTION
   This downloader writes below Strata-data\qwen4\ (or -Root) and reuses completed files.
-  It downloads ISTA-DASLab's IQ3_S shards and ngram BF16 draft file from ModelScope,
-  then prepares the trunk GGUF, native pack, tokenizer and a 40x256 profile.
+  It downloads ISTA-DASLab's IQ3_S model and BF16 ngram/PLE table from ModelScope,
+  extracts the in-file MTP runtime, and (unless -NoDFlash2 is set) fetches and packs
+  RadixArk's separate Qwen4 DFlash2 drafter.
 #>
 [CmdletBinding()]
 param(
@@ -18,6 +19,7 @@ param(
   [string]$Revision = 'master',
   [string]$Mirror = 'https://huggingface.co',
   [string]$Python = '',
+  [switch]$NoDFlash2,
   [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
@@ -131,6 +133,27 @@ try {
   $pack = Join-Path $Root ("packs\" + $QuantLabel)
   & $py (Join-Path $tools 'iq_pack.py') --gguf $trunk --out $pack --compat-bf16
   if ($LASTEXITCODE -ne 0) { throw 'iq_pack.py failed' }
+  # The trunk view intentionally removes blk.40. Rebuild that in-file MTP block
+  # as Strata's runtime files from the original shard, and include the shared
+  # Qwen vocabulary subset used by both MTP and DFlash2.
+  $mtpDir = Join-Path $Root 'mtp\rt'
+  & $py (Join-Path $tools 'qwen4_mtp_rt.py') --gguf $first --out $mtpDir --experts iq4_nl
+  if ($LASTEXITCODE -ne 0) { throw 'qwen4_mtp_rt.py failed' }
+  Copy-Item (Join-Path $src.FullName 'terminal\data\draft_vocab.bin') (Join-Path $mtpDir 'draft_vocab.bin') -Force
+  if (-not $NoDFlash2) {
+    $dfDir = Join-Path $Root 'dflash2'
+    $dfSource = Join-Path $dfDir 'source'
+    New-Item -ItemType Directory -Force -Path $dfSource | Out-Null
+    $dfRevision = '162f0a55c9d0649a91eaf7d4514df15f6c5c95c8'
+    $dfBase = "https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2/resolve/$dfRevision/"
+    $dfConfig = Join-Path $dfSource 'config.json'
+    $dfWeights = Join-Path $dfSource 'model.safetensors'
+    Fetch ($dfBase + 'config.json') $dfConfig
+    Fetch ($dfBase + 'model.safetensors') $dfWeights
+    $dfPack = Join-Path $dfDir 'qwen4-35b-a3b-dflash2-q4_0.pack'
+    & $py (Join-Path $tools 'dflash2_pack.py') $dfWeights $dfConfig $dfPack --q4_0 --q4_0-selector
+    if ($LASTEXITCODE -ne 0) { throw 'Qwen4 DFlash2 pack generation failed' }
+  }
   $profileCode = @(
     'import argparse, struct'
     'ap = argparse.ArgumentParser()'
@@ -159,5 +182,7 @@ Write-Host "Model files: $modelDir"
 Write-Host "Quant: $Quant"
 Write-Host "Trunk GGUF: $(Join-Path $modelDir 'Qwen4-35B-A3B-GSQ-RCO-IQ3_S-trunk40.gguf')"
 Write-Host "Pack: $(Join-Path $Root ("packs\" + $QuantLabel))"
+Write-Host "MTP runtime: $(Join-Path $Root 'mtp\rt')"
 Write-Host "Ngram table: $ngramSrc"
 Write-Host "Profile: $(Join-Path $Root 'data\expert-profile-qwen4-40x256.bin')"
+if (-not $NoDFlash2) { Write-Host "DFlash2 pack: $(Join-Path $Root 'dflash2\qwen4-35b-a3b-dflash2-q4_0.pack')" }

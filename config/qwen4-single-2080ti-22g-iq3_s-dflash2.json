@@ -1,0 +1,50 @@
+{
+  "exe": "engine/strata-q4-lite",
+  "model_name": "qwen4-35b-a3b-iq3_s",
+  "args": [
+    "--pack", "../Strata-data/qwen4/packs/iq3_s",
+    "--native", "../Strata-data/qwen4/models/iq3_s/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-trunk40.gguf",
+    "--native-dense-gguf", "../Strata-data/qwen4/models/iq3_s/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-trunk40.gguf",
+    "--ple-gguf", "../Strata-data/qwen4/models/iq3_s/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00002-of-00002.gguf",
+    "--expert-profile", "../Strata-data/qwen4/data/expert-profile-qwen4-40x256.bin",
+    "--expert-cache", "auto",
+    "--prefill", "auto",
+    "--max-context", "262144",
+    "--kv", "int8",
+    "--kv-resident", "32768",
+    "--vram-reserve-mib", "768",
+    "--draft", "dflash2",
+    "--draft-model", "../Strata-data/qwen4/dflash2/qwen4-35b-a3b-dflash2-q4_0.pack",
+    "--draft-tap", "block-input",
+    "--draft-fallback", "none",
+    "--mtp-draft-vocab", "../Strata-data/qwen4/mtp/rt/draft_vocab.bin",
+    "--spec", "6",
+    "--draft-conf", "0.35",
+    "--host-core", "last",
+    "--aux-cpus", "auto"
+  ],
+  "gpu": [0],
+  "env": {
+    "CUDA_DEVICE_ORDER": "PCI_BUS_ID",
+    "STRATA_SM75_PERF": "1",
+    "STRATA_BF16_TC": "1",
+    "STRATA_SELECT_SIMT": "1",
+    "STRATA_PA_V2T": "1",
+    "STRATA_EXP_MODE": "8",
+    "STRATA_NO_ARENA_THP": "1"
+  },
+  "vision": {
+    "exe": "engine/strata-vision",
+    "mmproj": "../Strata-data/qwen4/models/mmproj-Qwen4-35B-A3B-BF16.gguf",
+    "model": "../Strata-data/qwen4/models/iq3_s/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-trunk40.gguf",
+    "gpu": false,
+    "max_tokens": 300,
+    "threads": 12
+  },
+  "notes": {
+    "ple": "The second shard is the ngram/PLE table; it is not the DFlash2 drafter.",
+    "dflash2": "Uses the separate RadixArk Qwen4 DFlash2 pack created by the downloader. block-input tap is required for this checkpoint; MTP fallback is disabled.",
+    "engine": "Requires the Qwen4 CUDA DFlash2 port, q4-lite engine 0.1.76 or newer. This older local source build cannot run it.",
+    "context": "262144 retained as requested; actual memory use depends on prompt and cache residency."
+  }
+}
