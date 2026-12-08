@@ -1,4 +1,4 @@
-name: Qwen4 latest main CUDA 13 sm_75 full Ubuntu bundle
+name: Qwen4 current main CUDA 13 sm_75 complete Ubuntu bundle
 
 on:
   workflow_dispatch:
@@ -13,77 +13,86 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates cmake g++ git ninja-build python3 python3-pip zstd tar gzip
-      - name: Check out official Strata 0.2.28
+      - name: Check out official Strata main with Qwen4 DFlash2 support
         uses: actions/checkout@v4
         with:
           repository: Niko1221/Strata
-          ref: v0.2.28
+          ref: 7f7dda380ce302f21439c5ad7f94d854f6048afd
+          fetch-depth: 1
+      - name: Check out this fork's IQ3_S downloader and configs
+        uses: actions/checkout@v4
+        with:
+          repository: zhou51320/Strata
+          ref: qwen4-build-trigger
+          path: fork-assets
           fetch-depth: 1
       - name: Configure Qwen4 q4_lite for CUDA 13 sm_75
         run: |
           cmake -S engine -B build-q4lite -G Ninja \
             -DSTRATA_ENABLE_CUDA=ON -DSTRATA_NATIVE_EXPERTS=ON \
-            -DSTRATA_BUILD_TESTS=OFF -DSTRATA_EXPERIMENTAL_SM60=ON \
-            -DSTRATA_GEOMETRY=q4_lite -DCMAKE_CUDA_ARCHITECTURES=75 \
-            -DCMAKE_BUILD_TYPE=Release
-      - name: Build latest Qwen4 engine
+            -DSTRATA_BUILD_TESTS=OFF -DSTRATA_GEOMETRY=q4_lite \
+            -DCMAKE_CUDA_ARCHITECTURES=75 -DCMAKE_BUILD_TYPE=Release
+      - name: Build Qwen4 q4_lite engine
         run: cmake --build build-q4lite --target strata --parallel 2
-      - name: Assemble complete Ubuntu offline bundle
+      - name: Configure and build main Strata CUDA 13 sm_75 engine
         run: |
-          rm -rf qwen4-sm75-full qwen4-sm75-cuda13-full.tar qwen4-sm75-cuda13-full.tar.gz
-          mkdir -p qwen4-sm75-full/engine qwen4-sm75-full/lib qwen4-sm75-full/python qwen4-sm75-full/serve qwen4-sm75-full/strata_control qwen4-sm75-full/data qwen4-sm75-full/tools qwen4-sm75-full/config
-          cp build-q4lite/strata qwen4-sm75-full/engine/strata-q4-lite
-          chmod 755 qwen4-sm75-full/engine/strata-q4-lite
-          cp -a terminal/serve/. qwen4-sm75-full/serve/
-          cp -a terminal/strata_control/. qwen4-sm75-full/strata_control/
-          cp -a terminal/tools/. qwen4-sm75-full/tools/
-          cp terminal/data/expert-profile.bin qwen4-sm75-full/data/
-          python3 -m pip install --no-cache-dir --target qwen4-sm75-full/python -r terminal/requirements.txt
-          for lib in libcudart.so.13* libcublas.so.13* libcublasLt.so.13* libnvrtc.so.13* libnvJitLink.so.13*; do cp -L /usr/local/cuda/lib64/$lib qwen4-sm75-full/lib/ 2>/dev/null || true; done
-          cat > qwen4-sm75-full/run-qwen4.sh <<'EOF'
+          cmake -S engine -B build-main -G Ninja \
+            -DSTRATA_ENABLE_CUDA=ON -DSTRATA_NATIVE_EXPERTS=ON \
+            -DSTRATA_BUILD_TESTS=OFF -DCMAKE_CUDA_ARCHITECTURES=75 \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-main --target strata --parallel 2
+      - name: Build CUDA 13 sm_75 vision reader
+        run: |
+          cmake -S terminal/tools/vision -B build-vision -G Ninja \
+            -DSTRATA_VISION_CUDA=ON -DSTRATA_VISION_NCCL=OFF -DSTRATA_PORTABLE=ON \
+            -DCMAKE_CUDA_ARCHITECTURES=75 -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-vision --target strata-vision --parallel 1
+      - name: Assemble isolated full Ubuntu bundle
+        run: |
+          set -eu
+          out=qwen4-main-sm75-cuda13-full
+          rm -rf "$out" "$out.tar" "$out.tar.gz"
+          mkdir -p "$out"/{engine,lib,python,serve,strata_control,data,tools,config}
+          cp build-q4lite/strata "$out/engine/strata-q4-lite"
+          cp build-main/strata "$out/engine/strata"
+          cp build-vision/bin/strata-vision "$out/engine/strata-vision"
+          chmod 755 "$out"/engine/*
+          cp -a terminal/serve/. "$out/serve/"
+          cp -a terminal/strata_control/. "$out/strata_control/"
+          cp -a terminal/tools/. "$out/tools/"
+          cp terminal/data/expert-profile.bin "$out/data/"
+          cp fork-assets/tools/download_qwen4_35ba3b.ps1 "$out/tools/"
+          cp fork-assets/config/qwen4-single-2080ti-22g-turing.json "$out/config/qwen4-single-2080ti-22g-iq3_s-mtp.json"
+          cp fork-assets/config/qwen4-single-2080ti-22g-iq3_s-dflash2.json "$out/config/"
+          python3 -m pip install --no-cache-dir --target "$out/python" -r terminal/requirements.txt
+          for lib in libcudart.so.13* libcublas.so.13* libcublasLt.so.13* libnvrtc.so.13* libnvJitLink.so.13*; do cp -L /usr/local/cuda/lib64/$lib "$out/lib/" 2>/dev/null || true; done
+          cat > "$out/run-qwen4.sh" <<'EOF'
           #!/bin/sh
           set -eu
           root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
           export PYTHONPATH="$root/python:$root/serve:$root/strata_control:$root/tools"
-          export LD_LIBRARY_PATH="$root/lib"
+          export LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           export CUDA_DEVICE_ORDER=PCI_BUS_ID
           export STRATA_NO_ARENA_THP=1
           exec "$root/engine/strata-q4-lite" "$@"
           EOF
-          chmod 755 qwen4-sm75-full/run-qwen4.sh
-          cat > qwen4-sm75-full/config/qwen4-single-2080ti.json <<'EOF'
-          {
-            "exe": "engine/strata-q4-lite",
-            "model_name": "qwen4-35b-a3b-q4_k_m",
-            "args": [
-              "--pack", "Qwen4-data/packs/q4_k_m",
-              "--native", "Qwen4-data/models/q4_k_m/Qwen4-35B-A3B-UD-Q4_K_M-trunk40.gguf",
-              "--native-dense-gguf", "Qwen4-data/models/q4_k_m/Qwen4-35B-A3B-UD-Q4_K_M-trunk40.gguf",
-              "--ple-gguf", "Qwen4-data/models/q4_k_m/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
-              "--expert-profile", "Qwen4-data/data/expert-profile-qwen4-40x256.bin",
-              "--expert-cache", "auto", "--prefill", "2048", "--max-context", "262144",
-              "--kv", "int8", "--kv-resident", "32768", "--vram-reserve-mib", "768",
-              "--mtp", "Qwen4-data/mtp/rt", "--spec", "2", "--spec-min-p", "0.50",
-              "--host-core", "last", "--aux-cpus", "auto"
-            ],
-            "gpu": [0],
-            "env": {"CUDA_DEVICE_ORDER": "PCI_BUS_ID", "STRATA_SM75_PERF": "1", "STRATA_NO_ARENA_THP": "1"}
-          }
+          chmod 755 "$out/run-qwen4.sh"
+          cat > "$out/README.txt" <<'EOF'
+          Qwen4-35B-A3B CUDA 13 sm_75 offline bundle
+          Source: official Niko1221/Strata main at 7f7dda380ce302f21439c5ad7f94d854f6048afd
+          Includes Qwen4 q4_lite engine, main Strata engine, vision reader, CUDA runtime libraries,
+          Python server/control dependencies, IQ3_S downloader and MTP/DFlash2 configurations.
+          The Qwen4 MTP and CUDA DFlash2 geometry support in this bundle is newer than the PR #7774 test build.
+          Model files are not bundled. Run the PowerShell downloader on Windows to prepare Strata-data/qwen4.
+          DFlash2 is a separate RadixArk checkpoint and is fetched/packed by that script.
           EOF
-          cat > qwen4-sm75-full/README.txt <<'EOF'
-          Qwen4-35B-A3B Strata latest main full bundle
-          Source: Niko1221/Strata v0.2.28
-          Engine: q4_lite, CUDA 13, sm_75
-          This contains engine, CUDA runtime libraries, Python server/control and tools.
-          Model files are not bundled. Recommended single 2080 Ti: spec 2, int8 KV, 256K context.
-          EOF
-          printf 'Strata: v0.2.28\nGeometry: q4_lite\nCUDA: 13.0\nArchitecture: sm_75\n' > qwen4-sm75-full/BUILD_INFO.txt
-          tar -C qwen4-sm75-full -cf qwen4-sm75-cuda13-full.tar .
-          gzip -n -c qwen4-sm75-cuda13-full.tar > qwen4-sm75-cuda13-full.tar.gz
-          gzip -t qwen4-sm75-cuda13-full.tar.gz
+          printf 'Official source: 7f7dda380ce302f21439c5ad7f94d854f6048afd\nEngine: q4_lite + Strata 0.1.76-era main\nCUDA: 13.0\nArchitecture: sm_75\nDFlash2: Qwen4 geometry + block-input tap\n' > "$out/BUILD_INFO.txt"
+          tar -C "$out" -cf "$out.tar" .
+          gzip -n -c "$out.tar" > "$out.tar.gz"
+          gzip -t "$out.tar.gz"
       - name: Upload complete Qwen4 bundle
         uses: actions/upload-artifact@v4
         with:
-          name: qwen4-sm75-cuda13-full
-          path: qwen4-sm75-cuda13-full.tar.gz
+          name: qwen4-main-sm75-cuda13-full
+          path: qwen4-main-sm75-cuda13-full.tar.gz
           if-no-files-found: error
