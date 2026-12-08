@@ -52,7 +52,8 @@ jobs:
           set -eu
           out=qwen4-main-sm75-cuda13-full
           rm -rf "$out" "$out.tar" "$out.tar.gz"
-          mkdir -p "$out"/{engine,lib,python,serve,strata_control,data,tools,config}
+          mkdir -p "$out/engine" "$out/lib" "$out/python" "$out/serve" \
+            "$out/strata_control" "$out/data" "$out/tools" "$out/config"
           cp build-q4lite/strata "$out/engine/strata-q4-lite"
           cp build-main/strata "$out/engine/strata"
           cp build-vision/bin/strata-vision "$out/engine/strata-vision"
