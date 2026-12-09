@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Niko1221/Strata
-          ref: 7f7dda380ce302f21439c5ad7f94d854f6048afd
+          ref: 3c18849d1ec6a9d737c05a691b0f339f502da6e5
           fetch-depth: 1
       - name: Check out this fork's IQ3_S downloader and configs
         uses: actions/checkout@v4
@@ -80,14 +80,14 @@ jobs:
           chmod 755 "$out/run-qwen4.sh"
           cat > "$out/README.txt" <<'EOF'
           Qwen4-35B-A3B CUDA 13 sm_75 offline bundle
-          Source: official Niko1221/Strata main at 7f7dda380ce302f21439c5ad7f94d854f6048afd
+          Source: official Niko1221/Strata main at 3c18849d1ec6a9d737c05a691b0f339f502da6e5
           Includes Qwen4 q4_lite engine, main Strata engine, vision reader, CUDA runtime libraries,
           Python server/control dependencies, IQ3_S downloader and MTP/DFlash2 configurations.
-          The Qwen4 MTP and CUDA DFlash2 geometry support in this bundle is newer than the PR #7774 test build.
+          Includes the current Qwen4 MTP update and CUDA DFlash2 support for sm_75.
           Model files are not bundled. Run the PowerShell downloader on Windows to prepare Strata-data/qwen4.
           DFlash2 is a separate RadixArk checkpoint and is fetched/packed by that script.
           EOF
-          printf 'Official source: 7f7dda380ce302f21439c5ad7f94d854f6048afd\nEngine: q4_lite + Strata 0.1.76-era main\nCUDA: 13.0\nArchitecture: sm_75\nDFlash2: Qwen4 geometry + block-input tap\n' > "$out/BUILD_INFO.txt"
+          printf 'Official source: 3c18849d1ec6a9d737c05a691b0f339f502da6e5\nRelease line: v0.2.29 main\nEngine: q4_lite + current main\nCUDA: 13.0\nArchitecture: sm_75\nDFlash2: Qwen4 CUDA geometry + block-input tap\n' > "$out/BUILD_INFO.txt"
           tar -C "$out" -cf "$out.tar" .
           gzip -n -c "$out.tar" > "$out.tar.gz"
           gzip -t "$out.tar.gz"
